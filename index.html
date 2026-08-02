@@ -1,0 +1,447 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>딱지치기 자세 분석 & 측정 시스템 | Ddakji Pose AI</title>
+  <meta name="description" content="MediaPipe AI 기반 오른쪽 측면 딱지치기 자세 분석 및 100점 맞춤 피드백 시스템">
+  
+  <!-- Google Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@300;400;600;700;900&family=Outfit:wght@400;600;800;900&family=Share+Tech+Mono&display=swap" rel="stylesheet">
+  
+  <!-- FontAwesome CDN -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  
+  <!-- MediaPipe Pose CDN Scripts -->
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/pose/pose.js" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <!-- Header Bar -->
+  <header class="app-header">
+    <div class="logo-area">
+      <div class="logo-icon"><i class="fa-solid fa-bolt"></i></div>
+      <div class="logo-text">
+        <h1>DDAKJI <span class="highlight">POSE AI</span></h1>
+        <p class="subtitle">딱지치기 측면 자세 분석 & 100점 피드백 시스템</p>
+      </div>
+    </div>
+    
+    <div class="header-status">
+      <button class="btn btn-action" id="btnRetryHeader">
+        <i class="fa-solid fa-rotate-right"></i> 다시 측정하기
+      </button>
+
+      <button class="btn btn-secondary" id="btnHistoryHeader">
+        <i class="fa-solid fa-clock-rotate-left"></i> 누적 측정 결과 보기
+      </button>
+
+      <button class="btn btn-primary" id="btnOpenSimHeader">
+        <i class="fa-solid fa-film"></i> 학생용 정석 시뮬레이션 보기
+      </button>
+
+      <div class="status-badge" id="cameraStatus">
+        <span class="dot red"></span> 웹캠 연결 필요
+      </div>
+      <div class="status-badge mirror-badge">
+        <i class="fa-solid fa-arrows-left-right"></i> 거울 모드 활성화됨
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Workspace -->
+  <main class="main-container">
+    <!-- Left Panel: Real-time Live Metrics HUD -->
+    <aside class="panel left-panel">
+      <div class="panel-header">
+        <i class="fa-solid fa-chart-simple"></i>
+        <h2>실시간 측면 측정 (Right Side)</h2>
+      </div>
+
+      <!-- Visibility Warning -->
+      <div class="visibility-card warning" id="visibilityCard">
+        <i class="fa-solid fa-triangle-exclamation"></i>
+        <span>우측 측면 전신을 전면 카메라에 비춰주세요.</span>
+      </div>
+
+      <!-- Metric Gauges -->
+      <div class="metric-card">
+        <div class="metric-info">
+          <span class="metric-label">1. 기마자세 (유지 평균)</span>
+          <span class="metric-target">목표: ~130° 유지</span>
+        </div>
+        <div class="metric-value-row">
+          <span class="metric-value" id="kneeAngleVal">--°</span>
+          <span class="metric-eval" id="kneeEval">대기중</span>
+        </div>
+        <div class="progress-bar-bg">
+          <div class="progress-bar-fill" id="kneeBar" style="width: 0%;"></div>
+        </div>
+      </div>
+
+      <div class="metric-card">
+        <div class="metric-info">
+          <span class="metric-label">2. 상체 기울임 (유지 평균)</span>
+          <span class="metric-target">목표: ~15° 유지</span>
+        </div>
+        <div class="metric-value-row">
+          <span class="metric-value" id="torsoAngleVal">--°</span>
+          <span class="metric-eval" id="torsoEval">대기중</span>
+        </div>
+        <div class="progress-bar-bg">
+          <div class="progress-bar-fill" id="torsoBar" style="width: 0%;"></div>
+        </div>
+      </div>
+
+      <div class="metric-card">
+        <div class="metric-info">
+          <span class="metric-label">3. 머리 위 와인드업</span>
+          <span class="metric-target">목표: 머리 위 도달</span>
+        </div>
+        <div class="metric-value-row">
+          <span class="metric-value" id="handHeightVal">대기중</span>
+          <span class="metric-eval" id="handEval">--</span>
+        </div>
+        <div class="progress-bar-bg">
+          <div class="progress-bar-fill" id="handBar" style="width: 0%;"></div>
+        </div>
+      </div>
+
+      <div class="metric-card">
+        <div class="metric-info">
+          <span class="metric-label">4. 바닥 타격 팔 각도</span>
+          <span class="metric-target">목표: 지면과 75°</span>
+        </div>
+        <div class="metric-value-row">
+          <span class="metric-value" id="swingAngleVal">--°</span>
+          <span class="metric-eval" id="swingEval">대기중</span>
+        </div>
+        <div class="progress-bar-bg">
+          <div class="progress-bar-fill" id="swingBar" style="width: 0%;"></div>
+        </div>
+      </div>
+
+      <!-- Stage Tracker Card -->
+      <div class="stage-tracker">
+        <h3><i class="fa-solid fa-rotate"></i> 자동 측정 단계</h3>
+        <div class="stage-steps">
+          <div class="step-item active" id="stepReady">
+            <div class="step-number">1</div>
+            <div class="step-text">측정 대기</div>
+          </div>
+          <div class="step-line"></div>
+          <div class="step-item" id="stepWindup">
+            <div class="step-number">2</div>
+            <div class="step-text">손 머리위 (시작)</div>
+          </div>
+          <div class="step-line"></div>
+          <div class="step-item" id="stepStrike">
+            <div class="step-number">3</div>
+            <div class="step-text">무릎/바닥 내림 (완료)</div>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Center Panel: Camera Viewport with Skeleton HUD -->
+    <section class="viewport-section">
+      <div class="video-container" id="videoContainer">
+        <!-- Hidden video element -->
+        <video id="webcamVideo" autoplay playsinline muted></video>
+        
+        <!-- Output canvas with mirrored view -->
+        <canvas id="outputCanvas"></canvas>
+
+        <!-- Start Camera Overlay -->
+        <div class="overlay-screen" id="startOverlay">
+          <div class="overlay-card">
+            <i class="fa-solid fa-video fa-3x"></i>
+            <h2>웹캠 측면 자동 측정 시작</h2>
+            <p>카메라 오른쪽 측면이 보이도록 바로 서주세요.<br><strong>팔을 머리 위로 올리면 자동 시작</strong>되고,<br><strong>무릎~바닥 높이까지 내리면 측정 완료</strong>됩니다.</p>
+            <div class="btn-group">
+              <button class="btn btn-primary btn-xl" id="btnStartCamera">
+                <i class="fa-solid fa-play"></i> 웹캠 켜기
+              </button>
+              <button class="btn btn-secondary btn-xl" id="btnOpenSimOverlay">
+                <i class="fa-solid fa-film"></i> 학생 시뮬레이션
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Big Completion Banner Overlay -->
+        <div class="completion-banner hidden" id="completionBanner">
+          <div class="completion-card">
+            <i class="fa-solid fa-circle-check fa-4x highlight-green"></i>
+            <h2>측정이 완료되었습니다!</h2>
+            <p>100점 분석 결과 레포트를 확인하세요.</p>
+          </div>
+        </div>
+
+        <!-- Realtime Action Banner -->
+        <div class="live-action-banner" id="liveActionBanner">
+          <span class="live-pulse"></span>
+          <span id="liveActionText">손을 머리 위로 올리면 자동 측정이 시작됩니다!</span>
+        </div>
+      </div>
+
+      <!-- Action Control Bar below video -->
+      <div class="control-bar">
+        <button class="btn btn-action btn-lg" id="btnRetryMain">
+          <i class="fa-solid fa-rotate-right"></i> 다시 측정하기
+        </button>
+
+        <button class="btn btn-secondary btn-lg" id="btnHistoryMain">
+          <i class="fa-solid fa-clock-rotate-left"></i> 누적 측정 결과 보기
+        </button>
+
+        <button class="btn btn-secondary" id="btnToggleMirror" title="거울 모드 반전">
+          <i class="fa-solid fa-arrows-left-right"></i> 거울모드 (On)
+        </button>
+
+        <button class="btn btn-primary" id="btnSimModal">
+          <i class="fa-solid fa-person-running"></i> 정석 자세 시뮬레이션 보기
+        </button>
+
+        <button class="btn btn-outline" id="btnGuideModal">
+          <i class="fa-solid fa-circle-question"></i> ideal 자세 가이드
+        </button>
+      </div>
+    </section>
+
+    <!-- Right Panel: Live Feedback & Ideal Posture Standard -->
+    <aside class="panel right-panel">
+      <div class="panel-header">
+        <i class="fa-solid fa-bullseye"></i>
+        <h2>이상적인 측면 자세 기준</h2>
+      </div>
+
+      <div class="ideal-guide-card">
+        <div class="guide-item">
+          <div class="guide-icon"><i class="fa-solid fa-person-running"></i></div>
+          <div class="guide-desc">
+            <h4>1. 기마자세 유지 (130°)</h4>
+            <p>던지는 과정 내내 무릎을 약 <strong>130°</strong>로 낮게 굽혀 하체 유지를 평가합니다.</p>
+          </div>
+        </div>
+
+        <div class="guide-item">
+          <div class="guide-icon"><i class="fa-solid fa-child"></i></div>
+          <div class="guide-desc">
+            <h4>2. 상체 기울임 유지 (15°)</h4>
+            <p>와인드업부터 던지기까지 상체 <strong>15° 기울임</strong>을 흔들림 없이 유지합니다.</p>
+          </div>
+        </div>
+
+        <div class="guide-item">
+          <div class="guide-icon"><i class="fa-solid fa-hand-fist"></i></div>
+          <div class="guide-desc">
+            <h4>3. 머리 위 와인드업</h4>
+            <p>손을 <strong>머리/귀 위 높이</strong>로 들면 측정이 자동 시작됩니다.</p>
+          </div>
+        </div>
+
+        <div class="guide-item">
+          <div class="guide-icon"><i class="fa-solid fa-crosshair"></i></div>
+          <div class="guide-desc">
+            <h4>4. 지면 75° 바닥 타격</h4>
+            <p>바닥에 딱지가 닿는 순간 팔과 지면의 각도가 <strong>75°</strong>일 때 최고점 25점!</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Realtime Coaching Tip Box -->
+      <div class="coaching-box">
+        <h3><i class="fa-solid fa-comment-medical"></i> 실시간 코칭 팁</h3>
+        <p id="coachingTipText">오른쪽 측면이 잘 보이도록 서주세요. 팔을 머리 위로 올리면 측정이 시작됩니다.</p>
+      </div>
+    </aside>
+  </main>
+
+  <!-- Student Simulation Modal -->
+  <div class="modal-backdrop hidden" id="simModal">
+    <div class="modal-content glass-card max-w-lg">
+      <button class="modal-close" id="btnCloseSim"><i class="fa-solid fa-xmark"></i></button>
+
+      <div class="result-header">
+        <h2><i class="fa-solid fa-film highlight"></i> 딱지치기 정석 자세 시뮬레이션</h2>
+        <p>측정 전 학생들이 시뮬레이션을 보며 동작을 참고하는 가이드 애니메이션</p>
+      </div>
+
+      <div class="sim-body">
+        <div class="sim-canvas-container">
+          <canvas id="simCanvas" width="480" height="340"></canvas>
+        </div>
+
+        <div class="sim-guide-steps">
+          <div class="sim-step"><span class="badge blue">1</span> <strong>기마자세 130°</strong>: 무릎을 굽혀 하체를 안정적으로 고정.</div>
+          <div class="sim-step"><span class="badge green">2</span> <strong>상체 15° 숙임</strong>: 등과 허리를 펴고 15도 숙인 자세 유지.</div>
+          <div class="sim-step"><span class="badge pink">3</span> <strong>머리 위 와인드업</strong>: 손을 머리 위로 올리면 측정이 자동 시작됨!</div>
+          <div class="sim-step"><span class="badge gold">4</span> <strong>지면 75° 타격</strong>: 바닥에 닿는 순간 팔 각도 지면과 75° 완벽 타격!</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Result Score Modal (100 Point Breakdown & Detailed 80% Threshold Feedback) -->
+  <div class="modal-backdrop hidden" id="resultModal">
+    <div class="modal-content glass-card">
+      <button class="modal-close" id="btnCloseModal"><i class="fa-solid fa-xmark"></i></button>
+
+      <div class="result-header">
+        <h2><i class="fa-solid fa-trophy highlight-gold"></i> 딱지치기 자세 분석 결과</h2>
+        <p>Google MediaPipe Pose 기반 측면 스윙 다이내믹 및 자세 유지 분석 레포트</p>
+      </div>
+
+      <div class="result-body">
+        <!-- Big Score Display -->
+        <div class="total-score-box">
+          <div class="score-circle-container">
+            <svg class="score-svg" viewBox="0 0 160 160">
+              <circle class="score-bg-ring" cx="80" cy="80" r="70"></circle>
+              <circle class="score-fill-ring" id="scoreRing" cx="80" cy="80" r="70"></circle>
+            </svg>
+            <div class="score-text-area">
+              <span class="score-num" id="totalScoreNum">0</span>
+              <span class="score-max">/ 100점</span>
+            </div>
+          </div>
+          <div class="grade-badge" id="gradeBadge">A GRADE</div>
+        </div>
+
+        <!-- 4 Criteria Detailed Score Cards -->
+        <div class="subscore-grid">
+          <div class="subscore-card">
+            <div class="subscore-header">
+              <span>기마자세 유지 (평균)</span>
+              <span class="subscore-val" id="scoreKnee">0 / 25점</span>
+            </div>
+            <div class="subscore-bar-bg"><div class="subscore-bar-fill" id="barKnee"></div></div>
+            <p class="subscore-detail" id="detailKnee">유지 평균 각도: --°</p>
+          </div>
+
+          <div class="subscore-card">
+            <div class="subscore-header">
+              <span>상체 기울임 유지 (평균)</span>
+              <span class="subscore-val" id="scoreTorso">0 / 25점</span>
+            </div>
+            <div class="subscore-bar-bg"><div class="subscore-bar-fill" id="barTorso"></div></div>
+            <p class="subscore-detail" id="detailTorso">유지 평균 기울임: --°</p>
+          </div>
+
+          <div class="subscore-card">
+            <div class="subscore-header">
+              <span>머리 위 와인드업</span>
+              <span class="subscore-val" id="scoreWindup">0 / 25점</span>
+            </div>
+            <div class="subscore-bar-bg"><div class="subscore-bar-fill" id="barWindup"></div></div>
+            <p class="subscore-detail" id="detailWindup">와인드업 도달 여부: --</p>
+          </div>
+
+          <div class="subscore-card">
+            <div class="subscore-header">
+              <span>지면 75° 바닥 타격</span>
+              <span class="subscore-val" id="scoreStrike">0 / 25점</span>
+            </div>
+            <div class="subscore-bar-bg"><div class="subscore-bar-fill" id="barStrike"></div></div>
+            <p class="subscore-detail" id="detailStrike">타격 팔-지면 각도: --°</p>
+          </div>
+        </div>
+
+        <!-- Detailed Feedback List -->
+        <div class="feedback-section">
+          <h3><i class="fa-solid fa-list-check"></i> 항목별 세부 피드백 (80% 미달 항목 경고)</h3>
+          <ul class="feedback-list" id="feedbackList">
+            <!-- Dynamically populated -->
+          </ul>
+        </div>
+      </div>
+
+      <div class="result-footer">
+        <button class="btn btn-primary btn-lg" id="btnReTry">
+          <i class="fa-solid fa-rotate-right"></i> 다시 측정하기
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Ideal Guide Helper Modal -->
+  <div class="modal-backdrop hidden" id="guideModal">
+    <div class="modal-content glass-card max-w-md">
+      <button class="modal-close" id="btnCloseGuide"><i class="fa-solid fa-xmark"></i></button>
+      <div class="result-header">
+        <h2><i class="fa-solid fa-book-open"></i> 딱지치기 정석 자세 가이드</h2>
+        <p>100점 만점을 받기 위한 오른쪽 측면 가이드라인</p>
+      </div>
+      <div class="guide-modal-body">
+        <img src="https://images.unsplash.com/photo-1517838277536-f5f99be501cd?w=600&auto=format&fit=crop&q=80" alt="자세 참고" class="guide-img">
+        <ol class="guide-steps-ol">
+          <li><strong>자동 측정 시작</strong>: 우측 측면으로 서서 오른손을 머리 위로 올리면 측정이 자동 시작됩니다.</li>
+          <li><strong>기마자세 유지</strong>: 던지는 동작 내내 무릎을 약 130도로 낮추어 하체 유지를 평가합니다.</li>
+          <li><strong>상체 15도 숙이기</strong>: 등과 허리를 편 채로 상체 15° 숙임을 던질 때까지 일정하게 유지합니다.</li>
+          <li><strong>바닥 75도 내리치기</strong>: 팔을 바닥까지 내려치며 지면과 75도 각도로 딱지를 바닥에 직격합니다.</li>
+          <li><strong>자동 측정 종료</strong>: 팔이 바닥까지 내려오면 "측정이 완료되었습니다" 문구와 함께 100점 분석 표가 즉시 출력됩니다.</li>
+        </ol>
+      </div>
+    </div>
+  </div>
+
+  <!-- Cumulative Measurement Results Modal -->
+  <div class="modal-backdrop hidden" id="historyModal">
+    <div class="modal-content glass-card max-w-lg">
+      <button class="modal-close" id="btnCloseHistory"><i class="fa-solid fa-xmark"></i></button>
+
+      <div class="result-header">
+        <h2><i class="fa-solid fa-list-ol highlight-gold"></i> 딱지치기 누적 측정 결과 (순서대로 보기)</h2>
+        <p>시도 회차별 누적 측정 점수 및 4대 항목 세부 분석 기록</p>
+      </div>
+
+      <!-- Stats Summary Row -->
+      <div class="history-summary-bar">
+        <div class="summary-stat-box">
+          <span class="stat-num" id="histTotalCount">0회</span>
+          <span class="stat-label">총 시도 횟수</span>
+        </div>
+        <div class="summary-stat-box">
+          <span class="stat-num highlight-gold" id="histBestScore">0점</span>
+          <span class="stat-label">최고 달성 점수</span>
+        </div>
+        <div class="summary-stat-box">
+          <span class="stat-num highlight-cyan" id="histAvgScore">0점</span>
+          <span class="stat-label">누적 평균 점수</span>
+        </div>
+      </div>
+
+      <!-- Scrollable History List -->
+      <div class="history-list-container" id="historyList">
+        <!-- Dynamically populated sequential attempt cards -->
+        <div class="history-empty">
+          <i class="fa-solid fa-folder-open fa-3x"></i>
+          <p>아직 저장된 측정 결과가 없습니다.<br>딱지를 치고 첫 측정을 완료해 보세요!</p>
+        </div>
+      </div>
+
+      <div class="result-footer" style="justify-content: space-between;">
+        <button class="btn btn-outline" id="btnClearHistory">
+          <i class="fa-solid fa-trash-can"></i> 누적 기록 전체 삭제
+        </button>
+        <button class="btn btn-primary" id="btnCloseHistoryFooter">
+          <i class="fa-solid fa-check"></i> 확인
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- App Scripts -->
+  <script src="simulationRenderer.js"></script>
+  <script src="poseAnalyzer.js"></script>
+  <script src="skeletonRenderer.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
